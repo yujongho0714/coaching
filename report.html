@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>수련 리포트</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+body{margin:0;background:#fff}
+#msg{font-family:Pretendard,"Noto Sans KR",system-ui,sans-serif;color:#5d6875;text-align:center;padding:80px 24px;font-size:15px;line-height:1.7}
+</style>
+</head>
+<body>
+<div id="r"></div>
+<div id="msg">리포트를 불러오는 중이에요</div>
+<script src="firebase-config.js"></script>
+<script src="addons/report-view.js"></script>
+<script>
+(async () => {
+  const msg = document.getElementById('msg');
+  const token = (location.hash || '').slice(1).replace(/[^0-9a-f]/gi, '');
+  const cfg = window.COACH_FIREBASE;
+  if (!token || token.length < 24) { msg.textContent = '주소가 올바르지 않아요. 받은 링크를 다시 눌러 주세요.'; return; }
+  if (!cfg) { msg.textContent = '리포트 서버가 아직 준비되지 않았어요.'; return; }
+  try {
+    const u = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents/reports/${token}?key=${encodeURIComponent(cfg.apiKey)}`;
+    const r = await fetch(u);
+    if (r.status === 404) { msg.textContent = '리포트를 찾을 수 없어요. 도장에서 지웠거나 주소가 바뀌었을 수 있어요.'; return; }
+    const j = await r.json();
+    const D = JSON.parse(j.fields.json.stringValue);
+    document.title = D.name + ' 수련 리포트';
+    msg.remove();
+    renderCoachReport(D, document.getElementById('r'));
+  } catch (e) {
+    msg.textContent = '리포트를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.';
+  }
+})();
+</script>
+</body>
+</html>

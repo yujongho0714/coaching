@@ -1,0 +1,17 @@
+{
+  "name": "동작 코칭 분석기 PRO",
+  "short_name": "코칭 분석기",
+  "description": "태권도 동작 영상 분석 · 관절 각도 · 사범 대 원생 비교",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1318",
+  "theme_color": "#0f1318",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -82,7 +82,7 @@ const MP_VER='0.10.14';
 const MP_URL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task';
 const RT_URL='https://huggingface.co/SceneWorks/dwpose-onnx/resolve/main/rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.onnx';
 const RW=288,RH=384,SPLIT=2,MEAN=[123.675,116.28,103.53],STD=[58.395,57.12,57.375],THR=.3;
-let mp=null,rt=null,rtIn='',rtOrder=null,media=null,isImg=false,busy=false,stopReq=false,lastBox=null;
+let mp=null,rt=null,rtIn='',rtOrder='bgr',/* 12/20 문서(SceneWorks ONNX: BGR)대로 고정 */media=null,isImg=false,busy=false,stopReq=false,lastBox=null;
 const src=document.createElement('canvas'),sctx=src.getContext('2d',{willReadFrequently:true});
 const crop=document.createElement('canvas');crop.width=RW;crop.height=RH;const cctx=crop.getContext('2d',{willReadFrequently:true});
 
@@ -132,7 +132,7 @@ async function runRT(box,W,H){
   cctx.fillStyle='#000';cctx.fillRect(0,0,RW,RH);cctx.drawImage(src,c.sx,c.sy,c.sw,c.sh,0,0,RW,RH);
   const orders=rtOrder?[rtOrder]:['bgr','rgb'];let best=null;
   for(const o of orders){const out=await rt.run({[rtIn]:tensorFrom(c,o)});const pts=decode(out,c),sc=pts.slice(0,17).reduce((a,p)=>a+p.s,0)/17;if(!best||sc>best.sc)best={pts,sc,o}}
-  if(!rtOrder){rtOrder=best.o;$('rtSt').textContent+=' · 색 순서 '+best.o.toUpperCase()+' 자동 선택'}
+  
   return best.pts}
 
 /* ---------- 같은 이름으로 맞춘 관절 ---------- */
@@ -160,7 +160,8 @@ async function analyze(seq){
   const[W,H]=await grab();
   let t=performance.now();const r=mp.detect(src);const tMP=performance.now()-t;
   const mpPts=r.landmarks&&r.landmarks[0]?r.landmarks[0].map(l=>({x:l.x*W,y:l.y*H,s:l.visibility==null?1:l.visibility})):null;
-  const box=(mpPts&&boxFromPts(mpPts,W,H))||(seq&&lastBox)||null;
+  let box=(mpPts&&boxFromPts(mpPts,W,H))||(seq&&lastBox)||null;
+  if(seq&&box&&lastBox){const k=.6;box={x0:lastBox.x0*k+box.x0*(1-k),y0:lastBox.y0*k+box.y0*(1-k),x1:lastBox.x1*k+box.x1*(1-k),y1:lastBox.y1*k+box.y1*(1-k)}}/* 12/20 자르는 상자가 장면마다 튀면 점도 튐 → 앞 상자와 섞어 부드럽게 */
   t=performance.now();let rtPts=await runRT(box,W,H);const tRT=performance.now()-t;
   const rb=boxFromPts(rtPts.slice(0,23),W,H);if(!rb||rtPts.slice(0,17).filter(p=>p.s>=THR).length<5)rtPts=null;else lastBox=rb;
   draw($('cMP'),mpPts,0,'#35c2ff');draw($('cRT'),rtPts,1,'#ffb02e');$('msMP').textContent=tMP.toFixed(0)+'ms';$('msRT').textContent=tRT.toFixed(0)+'ms';

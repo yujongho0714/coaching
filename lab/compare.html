@@ -56,7 +56,8 @@ h2{font-size:14px;margin:14px 0 6px;color:#c9d2db}
   <button class="btn" id="one" disabled>이 장면 비교</button>
   <button class="btn" id="all" disabled>영상 전체 비교 (1초에 8장)</button>
   <button class="btn" id="stop" disabled>멈춤</button>
-  <label style="margin-left:auto;color:var(--mut)"><input type="checkbox" id="hands" checked> RTMW 손가락·발·얼굴 점도 보기</label>
+  <label style="margin-left:auto;color:var(--mut)"><input type="checkbox" id="smooth" checked> 떨림 줄이기 (두 엔진 똑같이)</label>
+  <label style="color:var(--mut)"><input type="checkbox" id="hands" checked> RTMW 손가락·발·얼굴 점도 보기</label>
 </div>
 <div class="stat">
   <div class="eng mp"><b>MediaPipe Pose heavy</b> <span class="s">지금 분석기가 쓰는 엔진 · 33점</span><div class="s" id="mpSt">준비 전</div></div>
@@ -135,6 +136,17 @@ async function runRT(box,W,H){
   
   return best.pts}
 
+/* ---------- 떨림 줄이기 (One Euro 필터, 12/20) ----------
+   연속 분석('영상 전체 비교') 때만 쓰고, 두 엔진에 같은 값으로 걸어서 공정하게 비교. 느리게 움직일 땐 많이 눌러 주고, 빠른 발차기 땐 덜 눌러서 늦게 따라오지 않게. */
+const OE={minCut:1.0,beta:15,dCut:1.0};/* PC 시험: 멈춘 점 떨림 약 60% 줄고, 빠른 발차기(한 장 60px) 늦음 약 8px */
+function alpha(cut,dt){const t=1/(2*Math.PI*cut);return 1/(1+t/dt)}
+function makeFilter(){let st=null;return function(pts,t,H){if(!pts){return null}
+  if(!st||st.length!==pts.length){st=pts.map(p=>({x:p.x,y:p.y,dx:0,dy:0,t}));return pts}
+  return pts.map((p,i)=>{const s=st[i],dt=Math.max(1e-3,t-s.t);
+    const ad=alpha(OE.dCut,dt),dx=(p.x-s.x)/dt/H,dy=(p.y-s.y)/dt/H;s.dx=ad*dx+(1-ad)*s.dx;s.dy=ad*dy+(1-ad)*s.dy;
+    const cut=OE.minCut+OE.beta*Math.hypot(s.dx,s.dy),a=alpha(cut,dt);s.x=a*p.x+(1-a)*s.x;s.y=a*p.y+(1-a)*s.y;s.t=t;return{x:s.x,y:s.y,s:p.s}})}}
+let fMP=makeFilter(),fRT=makeFilter();
+
 /* ---------- 같은 이름으로 맞춘 관절 ---------- */
 /* MediaPipe 33점 / RTMW(COCO-WholeBody 133점) 번호 */
 const J={ls:[11,5],rs:[12,6],le:[13,7],re:[14,8],lw:[15,9],rw:[16,10],lh:[23,11],rh:[24,12],lk:[25,13],rk:[26,14],la:[27,15],ra:[28,16],lheel:[29,19],rheel:[30,22],ltoe:[31,17],rtoe:[32,20]};
@@ -159,11 +171,12 @@ async function grab(){const W=isImg?media.naturalWidth:media.videoWidth,H=isImg?
 async function analyze(seq){
   const[W,H]=await grab();
   let t=performance.now();const r=mp.detect(src);const tMP=performance.now()-t;
-  const mpPts=r.landmarks&&r.landmarks[0]?r.landmarks[0].map(l=>({x:l.x*W,y:l.y*H,s:l.visibility==null?1:l.visibility})):null;
+  let mpPts=r.landmarks&&r.landmarks[0]?r.landmarks[0].map(l=>({x:l.x*W,y:l.y*H,s:l.visibility==null?1:l.visibility})):null;
   let box=(mpPts&&boxFromPts(mpPts,W,H))||(seq&&lastBox)||null;
   if(seq&&box&&lastBox){const k=.6;box={x0:lastBox.x0*k+box.x0*(1-k),y0:lastBox.y0*k+box.y0*(1-k),x1:lastBox.x1*k+box.x1*(1-k),y1:lastBox.y1*k+box.y1*(1-k)}}/* 12/20 자르는 상자가 장면마다 튀면 점도 튐 → 앞 상자와 섞어 부드럽게 */
   t=performance.now();let rtPts=await runRT(box,W,H);const tRT=performance.now()-t;
   const rb=boxFromPts(rtPts.slice(0,23),W,H);if(!rb||rtPts.slice(0,17).filter(p=>p.s>=THR).length<5)rtPts=null;else lastBox=rb;
+  if(seq&&$('smooth').checked){const tt=media.currentTime||0;mpPts=fMP(mpPts,tt,H);rtPts=fRT(rtPts,tt,H)}
   draw($('cMP'),mpPts,0,'#35c2ff');draw($('cRT'),rtPts,1,'#ffb02e');$('msMP').textContent=tMP.toFixed(0)+'ms';$('msRT').textContent=tRT.toFixed(0)+'ms';
   const a=angles(mpPts,0),b=angles(rtPts,1);table(a,b);return{mpPts,rtPts,tMP,tRT,H}}
 
@@ -175,8 +188,8 @@ function jitter(list,eng){/* 발목·손목 점이 한 장마다 움직인 거�
     for(const k of keys){const a=P(A.p,eng,k),b=P(B.p,eng,k),c=P(C.p,eng,k);if(a&&b&&c){s+=Math.hypot(a.x-2*b.x+c.x,a.y-2*b.y+c.y)/h*100;n++}}}
   return n?s/n:null}
 async function runAll(){
-  busy=true;stopReq=false;$('stop').disabled=false;['one','all','file'].forEach(i=>$(i).disabled=true);lastBox=null;
-  const fps=8,N=Math.min(Math.floor(media.duration*fps),600),L={mp:[],rt:[]};let tm=0,tr=0,fm=0,fr=0,cm=0,cr=0,cmn=0,crn=0;
+  busy=true;stopReq=false;$('stop').disabled=false;['one','all','file','smooth'].forEach(i=>$(i).disabled=true);lastBox=null;fMP=makeFilter();fRT=makeFilter();
+  const smoothOn=$('smooth').checked,fps=8,N=Math.min(Math.floor(media.duration*fps),600),L={mp:[],rt:[]};let tm=0,tr=0,fm=0,fr=0,cm=0,cr=0,cmn=0,crn=0;
   for(let i=0;i<N&&!stopReq;i++){await seekTo(i/fps);$('pos').value=media.currentTime/media.duration*1000;showT();
     const r=await analyze(true);tm+=r.tMP;tr+=r.tRT;
     if(r.mpPts){L.mp.push({p:r.mpPts,h:r.H});const v=r.mpPts.filter((p,j)=>[11,12,23,24,25,26,27,28].includes(j));cm+=v.reduce((a,p)=>a+p.s,0)/v.length;cmn++}else{L.mp.push(null);fm++}
@@ -187,10 +200,10 @@ async function runAll(){
   $('sum').tBodies[0].innerHTML=
     row('분석한 장면 수',n,n,false,v=>v+'장').replace(/ class="win"/g,'')+
     row('사람을 못 찾은 장면',fm,fr,true,v=>v+'장')+
-    row('발목·손목 흔들림 (낮을수록 안정)',jm,jr,true,v=>v==null?'-':v.toFixed(2)+'%')+
+    row('발목·손목 흔들림 (낮을수록 안정)'+(smoothOn?' · 떨림 줄이기 켬':' · 떨림 줄이기 끔'),jm,jr,true,v=>v==null?'-':v.toFixed(2)+'%')+
     row('한 장 분석 시간',tm/Math.max(1,n),tr/Math.max(1,n),true,v=>v.toFixed(0)+'ms')+
     '<tr><td>몸통·다리 점수(참고, 두 엔진 기준이 달라 직접 비교 불가)</td><td>'+(cmn?(cm/cmn).toFixed(2):'-')+'</td><td>'+(crn?(cr/crn).toFixed(2):'-')+'</td></tr>';
-  $('one').textContent='이 장면 비교';busy=false;$('stop').disabled=true;['one','all','file'].forEach(i=>$(i).disabled=false);if(isImg)$('all').disabled=true}
+  $('one').textContent='이 장면 비교';busy=false;$('stop').disabled=true;['one','all','file','smooth'].forEach(i=>$(i).disabled=false);if(isImg)$('all').disabled=true}
 
 /* ---------- 화면 연결 ---------- */
 function showT(){if(!isImg)$('tm').textContent=media.currentTime.toFixed(2)+' / '+media.duration.toFixed(2)+'초'}

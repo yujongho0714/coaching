@@ -1,7 +1,7 @@
 /* 오프라인 캐시: 앱 파일은 새 버전 우선, 분석 엔진(MediaPipe·three.js)은 한 번 받으면 저장해서 씀 */
-const VER = '202612211324';
+const VER = '202612221940';
 const APP = 'coach-app-' + VER, LIB = 'coach-lib-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './firebase-config.js', './addons/ai.js', './addons/cloud.js', './addons/pwa.js', './addons/camera.js', './addons/report.js', './addons/report-view.js', './addons/drills.js', './addons/spin.js', './addons/biomech.js', './addons/ui2.js', './addons/ui2.css', './addons/yt.js', './addons/vault.js', './report.html', './icons/icon-192.png', './icons/icon-512.png'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './firebase-config.js', './addons/ai.js', './addons/cloud.js', './addons/pwa.js', './addons/camera.js', './addons/report.js', './addons/report-view.js', './addons/drills.js', './addons/spin.js', './addons/biomech.js', './addons/ui2.js', './addons/ui2.css', './addons/yt.js', './addons/poomsae.js', './addons/poomsae_ref.json', './addons/jd-roster.js', './addons/psui.js', './addons/ps.css', './addons/vault.js', './report.html', './icons/icon-192.png', './icons/icon-512.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'storage.googleapis.com', 'cdnjs.cloudflare.com'];
 
 self.addEventListener('install', e => {

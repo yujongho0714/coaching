@@ -125,3 +125,5 @@ body.ps-open{overflow:hidden}
 .ps-ctl .ps-ki{display:flex;align-items:center;gap:6px}.ps-ctl .ps-ki .ps-vh{position:static;left:auto;font-size:12px;color:#fff36b;flex:1}
 #ps.ps-bigb .ps-head{display:none}#ps.ps-bigb .ps-in{max-width:none}
 #ps.ps-bigb .sb-wrap{position:sticky;top:0;z-index:4}
+.ps-ki input.ps-kia::placeholder{color:#c9b56a;opacity:1}
+.ps-ctl .ps-ki .ps-vh{white-space:nowrap}
